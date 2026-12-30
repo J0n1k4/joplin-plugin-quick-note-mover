@@ -36,3 +36,16 @@ npm run dist
 ```
 
 The `.jpl` file is created in the `publish` folder.
+
+
+## Screenshots:
+## Android:
+<img width="300" alt="Screenshot_20261230-123527+" src="https://github.com/user-attachments/assets/29b1f006-17ac-406f-8d8d-2b40e68db4bf" />
+<img width="300" alt="Screenshot_20261230-123557+" src="https://github.com/user-attachments/assets/3afd8532-3aed-46ea-8832-e7c2aa04c0dc" />
+<img width="300" alt="Screenshot_20261230-123606+" src="https://github.com/user-attachments/assets/c7c791f9-22bb-4f51-9f62-c5a8509855fa" />
+
+## Windows:
+<img width="1126" height="293" alt="Joplin-2026-12-30 13_23_21" src="https://github.com/user-attachments/assets/7e4bea2e-3a61-49be-b42d-eaa96683c01c" />
+<img width="450" alt="Joplin-2026-12-30 13_24_51" src="https://github.com/user-attachments/assets/22fab1f4-48f8-4424-8be0-f8ab4534062b" />
+<img height="450" alt="Joplin-2026-12-30 13_25_31" src="https://github.com/user-attachments/assets/a842d58b-47d1-4f53-bd87-174591b8b911" />
+
