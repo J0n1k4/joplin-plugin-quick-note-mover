@@ -1,0 +1,202 @@
+import joplin from 'api';
+import { ToolbarButtonLocation } from 'api/types';
+
+joplin.plugins.register({
+	onStart: async function() {
+		// 1. Креирамо прозор (дијалог) за претрагу свески
+		const dialogHandle = await joplin.views.dialogs.create('quickNotebookFinderDialog');
+
+		// Подешавамо да прозор заузима скоро цео расположиви простор
+		await joplin.views.dialogs.setFitToContent(dialogHandle, false);
+
+		await joplin.views.dialogs.setButtons(dialogHandle, [
+			{ id: 'cancel', title: 'Одустани' }
+		]);
+
+		// Помоћна функција која учитава све свеске и склапа њихову пуну путању
+		async function getAllNotebooks() {
+			let folders: any[] = [];
+			let page = 1;
+			let hasMore = true;
+
+			while (hasMore) {
+				const res = await joplin.data.get(['folders'], {
+					fields: ['id', 'title', 'parent_id'],
+					page: page,
+				});
+				folders = folders.concat(res.items);
+				hasMore = res.has_more;
+				page++;
+			}
+
+			const folderMap = new Map();
+			folders.forEach(f => folderMap.set(f.id, f));
+
+			const enriched = folders.map(f => {
+				let path = f.title;
+				let currentParentId = f.parent_id;
+				while (currentParentId && folderMap.has(currentParentId)) {
+					const parent = folderMap.get(currentParentId);
+					path = `${parent.title} / ${path}`;
+					currentParentId = parent.parent_id;
+				}
+				return { id: f.id, title: f.title, fullPath: path };
+			});
+
+			return enriched.sort((a, b) => a.fullPath.localeCompare(b.fullPath));
+		}
+
+		// Функција која отвара претрагу и враћа ID изабране свеске
+		async function pickNotebook(): Promise<string | null> {
+			const notebooks = await getAllNotebooks();
+
+			const listHtml = notebooks.map(nb => `
+				<div class="nb-item" data-id="${nb.id}" data-title="${nb.title.toLowerCase()}" data-path="${nb.fullPath.toLowerCase()}">
+					${nb.fullPath}
+				</div>
+			`).join('');
+
+			const html = `
+				<style>
+					html, body {
+						margin: 0;
+						padding: 0;
+						height: 100%;
+						width: 100%;
+						overflow: hidden;
+					}
+					.container {
+						font-family: sans-serif;
+						display: flex;
+						flex-direction: column;
+						width: 92vw;
+						max-width: 600px;
+						height: 78vh;
+						box-sizing: border-box;
+						padding: 4px;
+					}
+					#nbSearch {
+						width: 100%;
+						padding: 10px 12px;
+						font-size: 16px;
+						box-sizing: border-box;
+						border: 2px solid #2d6bdf;
+						border-radius: 6px;
+						margin-bottom: 8px;
+						outline: none;
+						flex-shrink: 0; /* Поље за куцање се никада не скупља */
+					}
+					#nbList {
+						flex-grow: 1; /* Листа заузима сав преостали простор до дна/тастатуре */
+						overflow-y: auto;
+						border: 1px solid #ccc;
+						border-radius: 6px;
+						-webkit-overflow-scrolling: touch;
+					}
+					.nb-item {
+						padding: 9px 10px;
+						border-bottom: 1px solid #eee;
+						cursor: pointer;
+						font-size: 15px;
+						line-height: 1.3;
+					}
+					.nb-item:active, .nb-item:hover {
+						background-color: #2d6bdf;
+						color: white;
+					}
+				</style>
+
+				<div class="container" id="mainContainer">
+					<input type="text" id="nbSearch" placeholder="Премести у свеску (куцај)..." autofocus />
+					<form name="main" style="display:none;">
+						<input type="hidden" name="selectedFolderId" id="selectedFolderId" value="" />
+					</form>
+					<div id="nbList">${listHtml}</div>
+				</div>
+
+				<script>
+					const searchInput = document.getElementById('nbSearch');
+					const items = document.querySelectorAll('.nb-item');
+					const hiddenInput = document.getElementById('selectedFolderId');
+					const container = document.getElementById('mainContainer');
+
+					// Прилагођава висину дијалога тачно простору изнад тастатуре на телефону
+					function adjustHeight() {
+						if (window.visualViewport) {
+							// Одузимамо ~85px за горњи наслов и доње дугме "Одустани"
+							const available = window.visualViewport.height - 85;
+							if (available > 150) {
+								container.style.height = available + 'px';
+							}
+						}
+					}
+
+					if (window.visualViewport) {
+						window.visualViewport.addEventListener('resize', adjustHeight);
+					}
+
+					setTimeout(() => {
+						searchInput.focus();
+						adjustHeight();
+					}, 100);
+
+					// Филтрирање слово по слово
+					searchInput.addEventListener('input', (e) => {
+						const query = e.target.value.toLowerCase().trim();
+						items.forEach(item => {
+							const title = item.getAttribute('data-title');
+							const path = item.getAttribute('data-path');
+							const match = title.startsWith(query) || path.includes(query);
+							item.style.display = match ? 'block' : 'none';
+						});
+					});
+
+					// Избор свеске на клик
+					items.forEach(item => {
+						item.addEventListener('click', () => {
+							hiddenInput.value = item.getAttribute('data-id');
+							const btn = document.querySelector('button[data-id="ok"]') || document.querySelector('button');
+							if (btn) btn.click();
+						});
+					});
+				</script>
+			`;
+
+			await joplin.views.dialogs.setHtml(dialogHandle, html);
+			const result = await joplin.views.dialogs.open(dialogHandle);
+
+			if (result.formData && result.formData.main && result.formData.main.selectedFolderId) {
+				return result.formData.main.selectedFolderId;
+			}
+			return null;
+		}
+
+		// 2. Команда: Премештање тренутне белешке у изабрану свеску
+		await joplin.commands.register({
+			name: 'quickMoveNoteToNotebook',
+			label: 'Премести белешку у свеску...',
+			iconName: 'fas fa-sign-in-alt',
+			execute: async () => {
+				const currentNote = await joplin.workspace.selectedNote();
+				if (!currentNote) {
+					await joplin.views.dialogs.showMessageBox('Отвори белешку коју желиш да преместиш.');
+					return;
+				}
+
+				const targetFolderId = await pickNotebook();
+				if (targetFolderId) {
+					await joplin.data.put(['notes', currentNote.id], null, {
+						parent_id: targetFolderId
+					});
+				}
+			},
+		});
+
+		// 3. Додајемо дугме у траку за уређивање
+		await joplin.views.toolbarButtons.create(
+			'quickMoveNoteBtn',
+			'quickMoveNoteToNotebook',
+			ToolbarButtonLocation.EditorToolbar
+		);
+	},
+});

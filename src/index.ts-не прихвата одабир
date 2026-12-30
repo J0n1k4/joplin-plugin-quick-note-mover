@@ -1,0 +1,174 @@
+import joplin from 'api';
+import { ToolbarButtonLocation } from 'api/types';
+
+joplin.plugins.register({
+	onStart: async function() {
+		const dialogHandle = await joplin.views.dialogs.create('quickNotebookFinderDialog');
+
+		await joplin.views.dialogs.setButtons(dialogHandle, [
+			{ id: 'cancel', title: 'Одустани' }
+		]);
+
+		async function getAllNotebooks() {
+			let folders: any[] = [];
+			let page = 1;
+			let hasMore = true;
+
+			while (hasMore) {
+				const res = await joplin.data.get(['folders'], {
+					fields: ['id', 'title', 'parent_id'],
+					page: page,
+				});
+				folders = folders.concat(res.items);
+				hasMore = res.has_more;
+				page++;
+			}
+
+			const folderMap = new Map();
+			folders.forEach(f => folderMap.set(f.id, f));
+
+			const enriched = folders.map(f => {
+				let path = f.title;
+				let currentParentId = f.parent_id;
+				while (currentParentId && folderMap.has(currentParentId)) {
+					const parent = folderMap.get(currentParentId);
+					path = `${parent.title} / ${path}`;
+					currentParentId = parent.parent_id;
+				}
+				return { id: f.id, title: f.title, fullPath: path };
+			});
+
+			return enriched.sort((a, b) => a.fullPath.localeCompare(b.fullPath));
+		}
+
+		async function pickNotebook(): Promise<string | null> {
+			const notebooks = await getAllNotebooks();
+
+			const listHtml = notebooks.map(nb => `
+				<div class="nb-item" data-id="${nb.id}" data-title="${nb.title.toLowerCase()}" data-path="${nb.fullPath.toLowerCase()}">
+					${nb.fullPath}
+				</div>
+			`).join('');
+
+			const html = `
+				<style>
+					body {
+						margin: 0;
+						padding: 0;
+						background-color: var(--joplin-background-color);
+						color: var(--joplin-color);
+						font-family: var(--joplin-font-family, sans-serif);
+					}
+					.container {
+						width: 84vw;
+						max-width: 480px;
+						box-sizing: border-box;
+					}
+					#nbSearch {
+						width: 100%;
+						padding: 8px 10px;
+						font-size: 16px;
+						box-sizing: border-box;
+						border: 2px solid #2d6bdf;
+						border-radius: 6px;
+						margin-bottom: 6px;
+						outline: none;
+						background-color: var(--joplin-background-color);
+						color: var(--joplin-color);
+					}
+					/* Висина подешена тако да цео прозор стане изнад тастатуре на сваком телефону */
+					#nbList {
+						height: 230px;
+						overflow-y: auto;
+						border: 1px solid var(--joplin-divider-color, #555);
+						border-radius: 6px;
+						-webkit-overflow-scrolling: touch;
+					}
+					.nb-item {
+						padding: 8px 10px;
+						border-bottom: 1px solid var(--joplin-divider-color, #444);
+						cursor: pointer;
+						font-size: 14px;
+						line-height: 1.25;
+						color: var(--joplin-color);
+					}
+					.nb-item:active, .nb-item:hover {
+						background-color: #2d6bdf;
+						color: #ffffff;
+					}
+				</style>
+
+				<div class="container">
+					<input type="text" id="nbSearch" placeholder="Премести у свеску (куцај)..." autofocus />
+					<form name="main" style="display:none;">
+						<input type="hidden" name="selectedFolderId" id="selectedFolderId" value="" />
+					</form>
+					<div id="nbList">${listHtml}</div>
+				</div>
+
+				<script>
+					const searchInput = document.getElementById('nbSearch');
+					const items = document.querySelectorAll('.nb-item');
+					const hiddenInput = document.getElementById('selectedFolderId');
+
+					setTimeout(() => searchInput.focus(), 100);
+
+					// Филтрирање слово по слово
+					searchInput.addEventListener('input', (e) => {
+						const query = e.target.value.toLowerCase().trim();
+						items.forEach(item => {
+							const title = item.getAttribute('data-title');
+							const path = item.getAttribute('data-path');
+							const match = title.startsWith(query) || path.includes(query);
+							item.style.display = match ? 'block' : 'none';
+						});
+					});
+
+					// Избор свеске на клик
+					items.forEach(item => {
+						item.addEventListener('click', () => {
+							hiddenInput.value = item.getAttribute('data-id');
+							const btn = document.querySelector('button[data-id="ok"]') || document.querySelector('button');
+							if (btn) btn.click();
+						});
+					});
+				</script>
+			`;
+
+			await joplin.views.dialogs.setHtml(dialogHandle, html);
+			const result = await joplin.views.dialogs.open(dialogHandle);
+
+			if (result.formData && result.formData.main && result.formData.main.selectedFolderId) {
+				return result.formData.main.selectedFolderId;
+			}
+			return null;
+		}
+
+		await joplin.commands.register({
+			name: 'quickMoveNoteToNotebook',
+			label: 'Премести белешку у свеску...',
+			iconName: 'fas fa-sign-in-alt',
+			execute: async () => {
+				const currentNote = await joplin.workspace.selectedNote();
+				if (!currentNote) {
+					await joplin.views.dialogs.showMessageBox('Отвори белешку коју желиш да преместиш.');
+					return;
+				}
+
+				const targetFolderId = await pickNotebook();
+				if (targetFolderId) {
+					await joplin.data.put(['notes', currentNote.id], null, {
+						parent_id: targetFolderId
+					});
+				}
+			},
+		});
+
+		await joplin.views.toolbarButtons.create(
+			'quickMoveNoteBtn',
+			'quickMoveNoteToNotebook',
+			ToolbarButtonLocation.EditorToolbar
+		);
+	},
+});
+

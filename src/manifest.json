@@ -1,0 +1,17 @@
+{
+	"manifest_version": 1,
+	"id": "com.personal.QuickNotebookFinder",
+	"app_min_version": "2.8",
+	"version": "1.0.0",
+	"name": "Quick Notebook Finder",
+	"description": "Quickly find a notebook by typing a part of its name and move the current note to it.",
+	"author": "Nika",
+	"homepage_url": "",
+	"repository_url": "",
+	"keywords": [],
+	"categories": [],
+	"screenshots": [],
+	"icons": {},
+	"promo_tile": {},
+	"platforms": ["desktop", "mobile"]
+}

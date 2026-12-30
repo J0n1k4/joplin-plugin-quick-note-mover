@@ -1,0 +1,29 @@
+// Filter the list as the user types
+document.addEventListener('input', (e) => {
+	if (e.target.id !== 'nbSearch') return;
+
+	const query = e.target.value.toLowerCase().trim();
+	const visible = [];
+
+	document.querySelectorAll('.nb-item').forEach(item => {
+		const match = item.getAttribute('data-path').includes(query);
+		item.style.display = match ? 'block' : 'none';
+		if (match) visible.push(item);
+		else item.querySelector('input').checked = false;
+	});
+
+	// Preselect the notebook if only one is left
+	if (visible.length === 1) visible[0].querySelector('input').checked = true;
+});
+
+// Focus the search box when the dialog content appears
+function focusSearch() {
+	const input = document.getElementById('nbSearch');
+	if (input && !input.dataset.focused) {
+		input.dataset.focused = '1';
+		input.focus();
+	}
+}
+
+new MutationObserver(focusSearch).observe(document, { childList: true, subtree: true });
+setTimeout(focusSearch, 100);
