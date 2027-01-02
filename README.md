@@ -49,3 +49,12 @@ The `.jpl` file is created in the `publish` folder.
 <img width="450" alt="Joplin-2026-12-30 13_24_51" src="https://github.com/user-attachments/assets/22fab1f4-48f8-4424-8be0-f8ab4534062b" />
 <img height="450" alt="Joplin-2026-12-30 13_25_31" src="https://github.com/user-attachments/assets/a842d58b-47d1-4f53-bd87-174591b8b911" />
 
+
+## Planned To-Dos
+
+### Backlog / Ideas
+- [ ] auto recognize Serbian Cyrillic -Latin letters: while typing "zdr" and "здр" are both recognized no matter which letters are typed.
+- [ ] add "focus" checkbox next to a desired notebook in "move" dialogue window.
+
+### Completed
+- [x] Initial setup
